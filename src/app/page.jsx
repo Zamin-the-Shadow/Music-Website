@@ -1,11 +1,21 @@
 "use client";
 
-import { Play } from "lucide-react";
+import { Play, Pause } from "lucide-react";
 import styles from "./page.module.css";
 import { useAudio } from "../context/AudioContext";
 
 export default function HomePage() {
-  const { playTrack, playlist } = useAudio();
+  const { playTrack, playlist, isPlaying, currentTrack, togglePlay } = useAudio();
+
+  const isTrendingPlaying = isPlaying && currentTrack?.title === "Amplifier";
+
+  const handleListenNow = () => {
+    if (currentTrack?.title === "Amplifier") {
+      togglePlay();
+    } else {
+      playTrack("Amplifier");
+    }
+  };
 
   return (
     <>
@@ -16,8 +26,12 @@ export default function HomePage() {
         <div className={styles.bannerContent}>
           <div className={styles.bannerSubtitle}>TRENDING NOW</div>
           <h1 className={styles.bannerTitle}>Neon Nights <br/> <span className="text-gradient-cyan">Cyber Mix</span></h1>
-          <button className="btn btn-primary" onClick={() => playTrack("Midnight City")}>
-            <Play size={16} style={{marginRight: '8px'}} fill="currentColor" /> Listen Now
+          <button className="btn btn-primary" onClick={handleListenNow}>
+            {isTrendingPlaying ? (
+              <><Pause size={16} style={{marginRight: '8px'}} fill="currentColor" /> Pause</>
+            ) : (
+              <><Play size={16} style={{marginRight: '8px'}} fill="currentColor" /> Listen Now</>
+            )}
           </button>
         </div>
       </section>

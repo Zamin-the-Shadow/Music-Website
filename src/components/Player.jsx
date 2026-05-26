@@ -1,19 +1,29 @@
 "use client";
 
-import { useRef, useEffect } from "react";
+import { useRef, useEffect, useState } from "react";
 import { useAudio } from "../context/AudioContext";
-import { Play, Pause, SkipForward, SkipBack, Shuffle, Repeat, Heart } from "lucide-react";
+import { Play, Pause, SkipForward, SkipBack, Shuffle, Repeat, Heart, Plus, ListPlus, Check } from "lucide-react";
 import styles from "../app/page.module.css";
 
 export default function Player() {
   const {
     currentTrack,
+    currentQueue,
     isPlaying,
     currentTime,
     duration,
     isShuffle,
     isRepeat,
     isZenMode,
+    showVisualizer,
+    neonGlow,
+    backgroundAnim,
+    likedSongs,
+    customPlaylists,
+    toggleLikeSong,
+    createPlaylist,
+    addToPlaylist,
+    togglePlaylistItem,
     setIsShuffle,
     setIsRepeat,
     setIsZenMode,
@@ -25,6 +35,9 @@ export default function Player() {
     playTrack,
     analyserRef
   } = useAudio();
+
+  const [activePlaylistAddTrack, setActivePlaylistAddTrack] = useState(null);
+  const [newPlaylistName, setNewPlaylistName] = useState("");
 
   // DOM Refs for sidebar visualizer
   const pathRef1 = useRef(null);
@@ -43,6 +56,8 @@ export default function Player() {
   // Sync state values to Refs to prevent stale closures in the requestAnimationFrame loop
   const isPlayingRef = useRef(isPlaying);
   const analyserRefCurrent = useRef(null);
+  const backgroundAnimRef = useRef(backgroundAnim);
+  const neonGlowRef = useRef(neonGlow);
 
   useEffect(() => {
     isPlayingRef.current = isPlaying;
@@ -52,9 +67,19 @@ export default function Player() {
     analyserRefCurrent.current = analyserRef?.current;
   }, [analyserRef]);
 
+  useEffect(() => {
+    backgroundAnimRef.current = backgroundAnim;
+  }, [backgroundAnim]);
+
+  useEffect(() => {
+    neonGlowRef.current = neonGlow;
+  }, [neonGlow]);
+
   // Continuous high-performance animation game-loop
   useEffect(() => {
     let frameId;
+    let lastTime = Date.now();
+    let accumulatedTime = 0;
 
     const animate = () => {
       frameId = requestAnimationFrame(animate);
@@ -75,7 +100,15 @@ export default function Player() {
       }
 
       const hasSignal = analyser && dataArray.reduce((acc, val) => acc + val, 0) > 0;
-      const time = Date.now() * 0.0035;
+      
+      const now = Date.now();
+      const delta = now - lastTime;
+      lastTime = now;
+
+      if (backgroundAnimRef.current) {
+        accumulatedTime += delta * 0.0035;
+      }
+      const time = accumulatedTime;
 
       // Normalized coordinates
       const svgWidth = 240;
@@ -150,7 +183,9 @@ export default function Player() {
       if (orbRef.current) {
         const scaleVal = 1.0 + (amplitude / 100) * 0.42;
         orbRef.current.style.transform = `translate(-50%, -50%) scale(${scaleVal})`;
-        orbRef.current.style.boxShadow = `0 0 ${40 + amplitude * 1.6}px rgba(0, 240, 255, ${0.22 + (amplitude / 100) * 0.45}), inset 0 0 25px rgba(0, 240, 255, 0.2)`;
+        orbRef.current.style.boxShadow = neonGlowRef.current
+          ? `0 0 ${40 + amplitude * 1.6}px rgba(0, 240, 255, ${0.22 + (amplitude / 100) * 0.45}), inset 0 0 25px rgba(0, 240, 255, 0.2)`
+          : "inset 0 0 25px rgba(255, 255, 255, 0.1)";
       }
 
       // 🌊 Canvas Fluid Wave rendering in Zen Mode
@@ -270,7 +305,7 @@ export default function Player() {
 
               ctx.strokeStyle = grad;
               ctx.globalAlpha = alpha;
-              ctx.shadowBlur = 12 + bass * 18;
+              ctx.shadowBlur = neonGlowRef.current ? 12 + bass * 18 : 0;
               ctx.shadowColor = rIdx === 1 ? '#ff0080' : '#00f0ff';
 
               const step = isPlayingActive ? 12 : 4;
@@ -320,14 +355,16 @@ export default function Player() {
 
           const particles = particlesRef.current;
           particles.forEach(p => {
-            p.x += p.speedX * (1.0 + volume * 2.2);
-            p.phase += 0.015;
+            if (backgroundAnimRef.current) {
+              p.x += p.speedX * (1.0 + volume * 2.2);
+              p.phase += 0.015;
 
-            if (p.x > width) {
-              p.x = 0;
-              p.offsetY = (Math.random() - 0.5) * 160;
-              p.size = Math.random() * 2.5 + 0.6;
-              p.speedX = Math.random() * 1.4 + 0.4;
+              if (p.x > width) {
+                p.x = 0;
+                p.offsetY = (Math.random() - 0.5) * 160;
+                p.size = Math.random() * 2.5 + 0.6;
+                p.speedX = Math.random() * 1.4 + 0.4;
+              }
             }
 
             const xNorm = p.x / width;
@@ -347,7 +384,7 @@ export default function Player() {
             ctx.arc(p.x, y, p.size * (1.0 + bass * 0.6), 0, Math.PI * 2);
             ctx.fillStyle = p.color;
             ctx.globalAlpha = p.alpha * (0.6 + bass * 0.4);
-            ctx.shadowBlur = p.size * 3.5;
+            ctx.shadowBlur = neonGlowRef.current ? p.size * 3.5 : 0;
             ctx.shadowColor = p.color;
             ctx.fill();
           });
@@ -367,7 +404,7 @@ export default function Player() {
     return `${minutes}:${seconds < 10 ? "0" : ""}${seconds}`;
   };
 
-  const upNextTracks = playlist.filter((track) => track.title !== currentTrack.title);
+  const upNextTracks = currentQueue.filter((track) => track.title !== currentTrack.title);
 
   return (
     <aside className={`${styles.rightPanel} glass-panel`}>
@@ -381,59 +418,61 @@ export default function Player() {
         </div>
 
         {/* Real-time, continuous glowing sinusoidal wave visualizer */}
-        <div className={styles.visualizerContainer}>
-          <svg width="100%" height="50" viewBox="0 0 240 50" fill="none" style={{ overflow: "visible" }}>
-            <defs>
-              {/* High-fidelity color gradients */}
-              <linearGradient id="cyanGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="rgba(0, 240, 255, 0.25)" />
-                <stop offset="50%" stopColor="rgba(0, 240, 255, 1)" />
-                <stop offset="100%" stopColor="rgba(0, 240, 255, 0.25)" />
-              </linearGradient>
-              <linearGradient id="purpleGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="rgba(189, 0, 255, 0.1)" />
-                <stop offset="50%" stopColor="rgba(189, 0, 255, 0.85)" />
-                <stop offset="100%" stopColor="rgba(189, 0, 255, 0.1)" />
-              </linearGradient>
-              <linearGradient id="magentaGlow" x1="0%" y1="0%" x2="100%" y2="0%">
-                <stop offset="0%" stopColor="rgba(255, 0, 128, 0.05)" />
-                <stop offset="50%" stopColor="rgba(255, 0, 128, 0.65)" />
-                <stop offset="100%" stopColor="rgba(255, 0, 128, 0.05)" />
-              </linearGradient>
-            </defs>
+        {showVisualizer && (
+          <div className={styles.visualizerContainer}>
+            <svg width="100%" height="50" viewBox="0 0 240 50" fill="none" style={{ overflow: "visible" }}>
+              <defs>
+                {/* High-fidelity color gradients */}
+                <linearGradient id="cyanGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="rgba(0, 240, 255, 0.25)" />
+                  <stop offset="50%" stopColor="rgba(0, 240, 255, 1)" />
+                  <stop offset="100%" stopColor="rgba(0, 240, 255, 0.25)" />
+                </linearGradient>
+                <linearGradient id="purpleGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="rgba(189, 0, 255, 0.1)" />
+                  <stop offset="50%" stopColor="rgba(189, 0, 255, 0.85)" />
+                  <stop offset="100%" stopColor="rgba(189, 0, 255, 0.1)" />
+                </linearGradient>
+                <linearGradient id="magentaGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="rgba(255, 0, 128, 0.05)" />
+                  <stop offset="50%" stopColor="rgba(255, 0, 128, 0.65)" />
+                  <stop offset="100%" stopColor="rgba(255, 0, 128, 0.05)" />
+                </linearGradient>
+              </defs>
 
-            {/* Ambient Background Wave: Magenta */}
-            <path 
-              ref={pathRef3} 
-              d="M 0 25 L 240 25" 
-              stroke="url(#magentaGlow)" 
-              strokeWidth="1.5" 
-              strokeLinecap="round" 
-              fill="none" 
-            />
+              {/* Ambient Background Wave: Magenta */}
+              <path 
+                ref={pathRef3} 
+                d="M 0 25 L 240 25" 
+                stroke="url(#magentaGlow)" 
+                strokeWidth="1.5" 
+                strokeLinecap="round" 
+                fill="none" 
+              />
 
-            {/* Midlayer Supporting Wave: Purple */}
-            <path 
-              ref={pathRef2} 
-              d="M 0 25 L 240 25" 
-              stroke="url(#purpleGlow)" 
-              strokeWidth="2" 
-              strokeLinecap="round" 
-              fill="none" 
-            />
+              {/* Midlayer Supporting Wave: Purple */}
+              <path 
+                ref={pathRef2} 
+                d="M 0 25 L 240 25" 
+                stroke="url(#purpleGlow)" 
+                strokeWidth="2" 
+                strokeLinecap="round" 
+                fill="none" 
+              />
 
-            {/* Foreground Primary Wave: Glowing Cyan */}
-            <path 
-              ref={pathRef1} 
-              d="M 0 25 L 240 25" 
-              stroke="url(#cyanGlow)" 
-              strokeWidth="3.5" 
-              strokeLinecap="round" 
-              fill="none" 
-              style={{ filter: "drop-shadow(0px 0px 5px rgba(0, 240, 255, 0.75))" }}
-            />
-          </svg>
-        </div>
+              {/* Foreground Primary Wave: Glowing Cyan */}
+              <path 
+                ref={pathRef1} 
+                d="M 0 25 L 240 25" 
+                stroke="url(#cyanGlow)" 
+                strokeWidth="3.5" 
+                strokeLinecap="round" 
+                fill="none" 
+                style={{ filter: "drop-shadow(0px 0px 5px rgba(0, 240, 255, 0.75))" }}
+              />
+            </svg>
+          </div>
+        )}
 
         <div className={styles.progressBar}>
           <div className={styles.timeInfo}>
@@ -493,15 +532,162 @@ export default function Player() {
           <div 
             key={i} 
             className={styles.trackItem}
-            onClick={() => playTrack(track.title)}
-            style={{ cursor: "pointer" }}
+            onClick={() => playTrack(track.title, currentQueue)}
+            style={{ cursor: "pointer", position: "relative" }}
           >
             <img src={track.cover} alt="Track" className={styles.trackImg} />
             <div className={styles.trackInfo}>
               <span className={styles.trackName}>{track.title}</span>
               <span className={styles.trackDuration}>{track.artist}</span>
             </div>
-            <Heart size={16} color="var(--text-secondary)" />
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              {/* Add to Playlist button */}
+              <button
+                className="btn"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setActivePlaylistAddTrack(activePlaylistAddTrack === track.title ? null : track.title);
+                }}
+                style={{ padding: '4px', opacity: 0.8, transition: 'all 0.2s' }}
+                onMouseEnter={(e) => e.currentTarget.style.opacity = '1'}
+                onMouseLeave={(e) => e.currentTarget.style.opacity = '0.8'}
+                title="Add to Playlist"
+              >
+                <ListPlus size={16} color="var(--text-secondary)" />
+              </button>
+
+              {/* Heart button */}
+              {(() => {
+                const isLiked = likedSongs.includes(track.title);
+                return (
+                  <button
+                    className="btn"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleLikeSong(track.title);
+                    }}
+                    style={{ padding: '4px' }}
+                    title={isLiked ? "Remove from Favorites" : "Add to Favorites"}
+                  >
+                    <Heart 
+                      size={16} 
+                      color={isLiked ? "var(--accent-magenta)" : "var(--text-secondary)"} 
+                      fill={isLiked ? "var(--accent-magenta)" : "none"}
+                      style={{ 
+                        filter: isLiked && neonGlow ? "drop-shadow(0px 0px 4px var(--accent-magenta))" : "none", 
+                        transition: 'all 0.2s' 
+                      }}
+                    />
+                  </button>
+                );
+              })()}
+
+              {/* Glassmorphic popover dropdown */}
+              {activePlaylistAddTrack === track.title && (
+                <div 
+                  onClick={(e) => e.stopPropagation()} // Prevent clicking items in dropdown from playing track
+                  className="glass-panel"
+                  style={{
+                    position: 'absolute',
+                    right: '0px',
+                    top: '36px',
+                    width: '210px',
+                    background: 'rgba(10, 15, 30, 0.96)',
+                    backdropFilter: 'blur(20px)',
+                    border: '1px solid var(--border-glass)',
+                    borderRadius: '12px',
+                    padding: '12px',
+                    zIndex: 9999,
+                    boxShadow: '0 10px 25px rgba(0,0,0,0.6)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '8px'
+                  }}
+                >
+                  <div style={{ fontSize: '10px', fontWeight: 700, color: 'var(--accent-cyan)', letterSpacing: '0.5px' }}>ADD TO PLAYLIST</div>
+                  
+                  {/* List existing custom playlists */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '100px', overflowY: 'auto', paddingRight: '4px' }}>
+                    {Object.keys(customPlaylists).length > 0 ? (
+                      Object.keys(customPlaylists).map((plName) => {
+                        const isAdded = customPlaylists[plName].includes(track.title);
+                        return (
+                          <button
+                            key={plName}
+                            onClick={() => togglePlaylistItem(plName, track.title)}
+                            style={{
+                              background: isAdded ? 'rgba(0, 229, 255, 0.08)' : 'rgba(255,255,255,0.03)',
+                              border: isAdded ? '1px solid rgba(0, 229, 255, 0.2)' : '1px solid transparent',
+                              color: isAdded ? 'var(--accent-cyan)' : 'var(--text-primary)',
+                              padding: '6px 8px',
+                              borderRadius: '6px',
+                              fontSize: '11px',
+                              cursor: 'pointer',
+                              textAlign: 'left',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              width: '100%',
+                              transition: 'all 0.2s'
+                            }}
+                          >
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: '140px' }}>{plName}</span>
+                            {isAdded && <Check size={10} />}
+                          </button>
+                        );
+                      })
+                    ) : (
+                      <span style={{ fontSize: '11px', color: 'var(--text-secondary)', fontStyle: 'italic', padding: '4px' }}>No custom playlists</span>
+                    )}
+                  </div>
+
+                  <hr style={{ border: "none", borderBottom: "1px solid var(--border-glass)", margin: "4px 0" }} />
+
+                  {/* Create new playlist input */}
+                  <div style={{ display: 'flex', gap: '4px' }}>
+                    <input
+                      type="text"
+                      placeholder="New playlist..."
+                      value={newPlaylistName}
+                      onChange={(e) => setNewPlaylistName(e.target.value)}
+                      style={{
+                        flex: 1,
+                        background: 'rgba(255,255,255,0.05)',
+                        border: '1px solid var(--border-glass)',
+                        borderRadius: '6px',
+                        color: 'white',
+                        fontSize: '10px',
+                        padding: '4px 6px',
+                        outline: 'none',
+                        minWidth: 0
+                      }}
+                    />
+                    <button
+                      onClick={() => {
+                        if (newPlaylistName.trim()) {
+                          createPlaylist(newPlaylistName.trim());
+                          addToPlaylist(newPlaylistName.trim(), track.title);
+                          setNewPlaylistName("");
+                        }
+                      }}
+                      style={{
+                        background: 'var(--accent-cyan)',
+                        border: 'none',
+                        color: '#060B19',
+                        borderRadius: '6px',
+                        padding: '4px 8px',
+                        fontSize: '10px',
+                        fontWeight: 700,
+                        cursor: 'pointer',
+                        flexShrink: 0
+                      }}
+                    >
+                      Create
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
         ))}
       </div>
@@ -543,16 +729,16 @@ export default function Player() {
 
           {/* Animated floating focus particles */}
           <div style={{ position: "absolute", top: 0, left: 0, width: "100%", height: "100%", overflow: "hidden", pointerEvents: "none", opacity: 0.2, zIndex: 2 }}>
-            <div style={{ position: "absolute", top: "15%", left: "20%", width: "4px", height: "4px", borderRadius: "50%", background: "#00f0ff", filter: "blur(1px)", animation: `${styles.floatParticle} 12s infinite alternate` }}></div>
-            <div style={{ position: "absolute", top: "45%", left: "80%", width: "6px", height: "6px", borderRadius: "50%", background: "#bd00ff", filter: "blur(2px)", animation: `${styles.floatParticle} 16s infinite alternate-reverse` }}></div>
-            <div style={{ position: "absolute", top: "75%", left: "15%", width: "5px", height: "5px", borderRadius: "50%", background: "#ff0080", filter: "blur(1.5px)", animation: `${styles.floatParticle} 14s infinite alternate` }}></div>
-            <div style={{ position: "absolute", top: "88%", left: "60%", width: "8px", height: "8px", borderRadius: "50%", background: "#00f0ff", filter: "blur(3px)", animation: `${styles.floatParticle} 20s infinite alternate-reverse` }}></div>
+            <div style={{ position: "absolute", top: "15%", left: "20%", width: "4px", height: "4px", borderRadius: "50%", background: "#00f0ff", filter: "blur(1px)", animation: backgroundAnim ? `${styles.floatParticle} 12s infinite alternate` : "none" }}></div>
+            <div style={{ position: "absolute", top: "45%", left: "80%", width: "6px", height: "6px", borderRadius: "50%", background: "#bd00ff", filter: "blur(2px)", animation: backgroundAnim ? `${styles.floatParticle} 16s infinite alternate-reverse` : "none" }}></div>
+            <div style={{ position: "absolute", top: "75%", left: "15%", width: "5px", height: "5px", borderRadius: "50%", background: "#ff0080", filter: "blur(1.5px)", animation: backgroundAnim ? `${styles.floatParticle} 14s infinite alternate` : "none" }}></div>
+            <div style={{ position: "absolute", top: "88%", left: "60%", width: "8px", height: "8px", borderRadius: "50%", background: "#00f0ff", filter: "blur(3px)", animation: backgroundAnim ? `${styles.floatParticle} 20s infinite alternate-reverse` : "none" }}></div>
           </div>
 
           {/* Top Bar: Focus State Badge & Close Zen button */}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", width: "100%", maxWidth: "800px", zIndex: 10 }}>
             <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-              <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent-cyan)", boxShadow: "0 0 8px var(--accent-cyan)", animation: `${styles.pulseGlow} 2s infinite` }}></span>
+              <span style={{ display: "inline-block", width: "8px", height: "8px", borderRadius: "50%", background: "var(--accent-cyan)", boxShadow: neonGlow ? "0 0 8px var(--accent-cyan)" : "none", animation: backgroundAnim ? `${styles.pulseGlow} 2s infinite` : "none" }}></span>
               <span style={{ fontSize: "12px", fontWeight: 700, color: "var(--accent-cyan)", letterSpacing: "2px" }}>ZEN FOCUS STATE</span>
             </div>
             <button 
@@ -573,7 +759,7 @@ export default function Player() {
                 e.currentTarget.style.borderColor = "var(--accent-cyan)";
                 e.currentTarget.style.color = "white";
                 e.currentTarget.style.background = "rgba(0, 240, 255, 0.1)";
-                e.currentTarget.style.boxShadow = "0 0 15px rgba(0, 240, 255, 0.25)";
+                e.currentTarget.style.boxShadow = neonGlow ? "0 0 15px rgba(0, 240, 255, 0.25)" : "none";
               }}
               onMouseLeave={(e) => {
                 e.currentTarget.style.borderColor = "rgba(255, 255, 255, 0.15)";
@@ -621,7 +807,7 @@ export default function Player() {
                 border: "4px solid rgba(4, 2, 16, 0.9)",
                 boxShadow: "0 12px 36px rgba(0,0,0,0.6)",
                 pointerEvents: "none",
-                animation: isPlaying ? `${styles.spinDisc} 22s linear infinite` : "none"
+                animation: isPlaying && backgroundAnim ? `${styles.spinDisc} 22s linear infinite` : "none"
               }}
             />
           </div>

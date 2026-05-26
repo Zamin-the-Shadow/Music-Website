@@ -49,10 +49,10 @@ export default function ClientLayout({ children }) {
 
         <div className={styles.playlists}>
           <div className={styles.playlistsTitle}>Your Playlists</div>
-          <div className={styles.playlistItem} onClick={() => playTrack("Midnight City")} style={{ cursor: "pointer" }}># Synthwave Classics</div>
-          <div className={styles.playlistItem} onClick={() => playTrack("Laserbeam")} style={{ cursor: "pointer" }}># Cyberpunk 2077 Mix</div>
-          <div className={styles.playlistItem} onClick={() => playTrack("Resonance")} style={{ cursor: "pointer" }}># Deep Focus Vibes</div>
-          <div className={styles.playlistItem} onClick={() => playTrack("Nightcall")} style={{ cursor: "pointer" }}># Late Night Drive</div>
+          <div className={styles.playlistItem} onClick={() => playTrack("Brown Munde", playlist.filter(t => /shubh|imran khan|ap dhillon|honey singh|sidhu moose wala|karan aujla|sandhu/i.test(t.artist + " " + t.title)))} style={{ cursor: "pointer" }}># Punjabi Hip-Hop Mix</div>
+          <div className={styles.playlistItem} onClick={() => playTrack("MARHAMI 2.0", playlist.filter(t => /vibe chapters/i.test(t.artist)))} style={{ cursor: "pointer" }}># Vibe Chapters Session</div>
+          <div className={styles.playlistItem} onClick={() => playTrack("FEIN", playlist.filter(t => /travis scott|cena|roman reigns|glory/i.test(t.artist + " " + t.title)))} style={{ cursor: "pointer" }}># Global High Energy</div>
+          <div className={styles.playlistItem} onClick={() => playTrack("Bol Do Na Zara", playlist.filter(t => /arijit|armaan|jubin|darshan/i.test(t.artist + " " + t.title)))} style={{ cursor: "pointer" }}># Urdu/Hindi Romance</div>
         </div>
       </aside>
 

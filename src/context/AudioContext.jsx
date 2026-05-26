@@ -429,13 +429,141 @@ export function AudioProvider({ children }) {
   const [isRepeat, setIsRepeat] = useState(false);
   const [isZenMode, setIsZenMode] = useState(false);
 
+  // Settings: equalizer bypass — when true, audio skips the analyser node (direct to output)
+  const [equalizerBypass, setEqualizerBypass] = useState(true);
+
+  // Settings: whether to render the waveform visualizer in the player
+  const [showVisualizer, setShowVisualizer] = useState(true);
+
+  // Settings: neon glow effects enabled
+  const [neonGlow, setNeonGlow] = useState(true);
+
+  // Settings: dynamic ambient backgrounds enabled
+  const [backgroundAnim, setBackgroundAnim] = useState(true);
+
+  // Liked songs state (favorites)
+  const [likedSongs, setLikedSongs] = useState([]);
+
+  // Custom playlists state
+  const [customPlaylists, setCustomPlaylists] = useState({});
+
+  // Load persisted states from localStorage client-side after mount to prevent hydration mismatch
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      const savedBypass = localStorage.getItem('equalizerBypass');
+      if (savedBypass !== null) setEqualizerBypass(JSON.parse(savedBypass));
+
+      const savedVisualizer = localStorage.getItem('showVisualizer');
+      if (savedVisualizer !== null) setShowVisualizer(JSON.parse(savedVisualizer));
+
+      const savedNeon = localStorage.getItem('neonGlow');
+      if (savedNeon !== null) setNeonGlow(JSON.parse(savedNeon));
+
+      const savedBg = localStorage.getItem('backgroundAnim');
+      if (savedBg !== null) setBackgroundAnim(JSON.parse(savedBg));
+
+      const savedLiked = localStorage.getItem('likedSongs');
+      if (savedLiked !== null) setLikedSongs(JSON.parse(savedLiked));
+
+      const savedPlaylists = localStorage.getItem('customPlaylists');
+      if (savedPlaylists !== null) setCustomPlaylists(JSON.parse(savedPlaylists));
+    }
+  }, []);
+
+  const toggleLikeSong = (title) => {
+    setLikedSongs((prev) => {
+      let updated;
+      if (prev.includes(title)) {
+        updated = prev.filter(t => t !== title);
+      } else {
+        updated = [...prev, title];
+      }
+      localStorage.setItem('likedSongs', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const createPlaylist = (name) => {
+    if (!name || name.trim() === "") return;
+    setCustomPlaylists((prev) => {
+      if (prev[name]) return prev; // already exists
+      const updated = { ...prev, [name]: [] };
+      localStorage.setItem('customPlaylists', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const addToPlaylist = (playlistName, songTitle) => {
+    setCustomPlaylists((prev) => {
+      if (!prev[playlistName]) return prev;
+      if (prev[playlistName].includes(songTitle)) return prev;
+      const updated = {
+        ...prev,
+        [playlistName]: [...prev[playlistName], songTitle]
+      };
+      localStorage.setItem('customPlaylists', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const togglePlaylistItem = (playlistName, songTitle) => {
+    setCustomPlaylists((prev) => {
+      if (!prev[playlistName]) return prev;
+      let updatedList;
+      if (prev[playlistName].includes(songTitle)) {
+        updatedList = prev[playlistName].filter(t => t !== songTitle);
+      } else {
+        updatedList = [...prev[playlistName], songTitle];
+      }
+      const updated = {
+        ...prev,
+        [playlistName]: updatedList
+      };
+      localStorage.setItem('customPlaylists', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const deletePlaylist = (name) => {
+    setCustomPlaylists((prev) => {
+      const updated = { ...prev };
+      delete updated[name];
+      localStorage.setItem('customPlaylists', JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  // Sync visual styles settings as classes on document.body
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      if (neonGlow) {
+        document.body.classList.remove('no-neon-glow');
+      } else {
+        document.body.classList.add('no-neon-glow');
+      }
+    }
+  }, [neonGlow]);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      if (backgroundAnim) {
+        document.body.classList.add('animate-bg');
+      } else {
+        document.body.classList.remove('animate-bg');
+      }
+    }
+  }, [backgroundAnim]);
+
   const audioRef = useRef(null);
   // Web Audio API refs — persisted across track changes
   const webAudioCtxRef = useRef(null);
   const analyserRef = useRef(null);
   const sourceRef = useRef(null);
+  // Skip first run of equalizerBypass effect (init useEffect handles initial routing)
+  const equalizerBypassInitRef = useRef(false);
 
-  const currentTrack = playlist[currentTrackIndex];
+  const [currentQueue, setCurrentQueue] = useState(playlist);
+  const currentTrack = currentQueue[currentTrackIndex] || playlist[0];
 
   const isShuffleRef = useRef(isShuffle);
   const isRepeatRef = useRef(isRepeat);
@@ -447,6 +575,28 @@ export function AudioProvider({ children }) {
   useEffect(() => {
     isRepeatRef.current = isRepeat;
   }, [isRepeat]);
+
+  // Re-route Web Audio graph whenever equalizerBypass changes after mount
+  useEffect(() => {
+    if (!equalizerBypassInitRef.current) {
+      equalizerBypassInitRef.current = true;
+      return; // init useEffect already handled the initial routing
+    }
+    const source = sourceRef.current;
+    const analyser = analyserRef.current;
+    const ctx = webAudioCtxRef.current;
+    if (!source || !analyser || !ctx) return;
+
+    if (equalizerBypass) {
+      // Bypass analyser: direct audio output, visualizer shows idle animation
+      try { source.disconnect(analyser); } catch (e) {}
+      try { source.connect(ctx.destination); } catch (e) {}
+    } else {
+      // Normal: route through analyser so visualizer reacts to music
+      try { source.disconnect(ctx.destination); } catch (e) {}
+      try { source.connect(analyser); } catch (e) {}
+    }
+  }, [equalizerBypass]);
 
   // Initialize the audio element and Web Audio API node tree once client-side
   useEffect(() => {
@@ -465,7 +615,16 @@ export function AudioProvider({ children }) {
 
         try {
           sourceRef.current = webAudioCtxRef.current.createMediaElementSource(audio);
-          sourceRef.current.connect(analyserRef.current);
+          // Apply initial routing based on saved equalizerBypass preference
+          const savedBypass = localStorage.getItem('equalizerBypass');
+          const initialBypass = savedBypass !== null ? JSON.parse(savedBypass) : true;
+          if (initialBypass) {
+            // Bypass: source → destination directly (analyser gets no signal)
+            sourceRef.current.connect(webAudioCtxRef.current.destination);
+          } else {
+            // Normal: source → analyser → destination
+            sourceRef.current.connect(analyserRef.current);
+          }
         } catch (e) {
           console.warn("Failed to create Web Audio source:", e);
         }
@@ -498,10 +657,10 @@ export function AudioProvider({ children }) {
         audio.play().catch((e) => console.log("Play failed: ", e));
       } else {
         if (isShuffleRef.current) {
-          const randomIndex = Math.floor(Math.random() * playlist.length);
+          const randomIndex = Math.floor(Math.random() * currentQueue.length);
           setCurrentTrackIndex(randomIndex);
         } else {
-          setCurrentTrackIndex((prev) => (prev + 1) % playlist.length);
+          setCurrentTrackIndex((prev) => (prev + 1) % currentQueue.length);
         }
         setIsPlaying(true);
       }
@@ -524,7 +683,7 @@ export function AudioProvider({ children }) {
       audio.removeEventListener("loadedmetadata", handleLoadedMetadata);
       audio.removeEventListener("ended", handleEnded);
     };
-  }, [currentTrackIndex]);
+  }, [currentTrackIndex, currentQueue]);
 
   // Sync play/pause commands
   useEffect(() => {
@@ -546,16 +705,16 @@ export function AudioProvider({ children }) {
 
   const handleNext = () => {
     if (isShuffle) {
-      const randomIndex = Math.floor(Math.random() * playlist.length);
+      const randomIndex = Math.floor(Math.random() * currentQueue.length);
       setCurrentTrackIndex(randomIndex);
     } else {
-      setCurrentTrackIndex((prev) => (prev + 1) % playlist.length);
+      setCurrentTrackIndex((prev) => (prev + 1) % currentQueue.length);
     }
     setIsPlaying(true);
   };
 
   const handlePrev = () => {
-    setCurrentTrackIndex((prev) => (prev - 1 + playlist.length) % playlist.length);
+    setCurrentTrackIndex((prev) => (prev - 1 + currentQueue.length) % currentQueue.length);
     setIsPlaying(true);
   };
 
@@ -565,7 +724,7 @@ export function AudioProvider({ children }) {
     setCurrentTime(seconds);
   };
 
-  const playTrack = (trackTitle) => {
+  const playTrack = (trackTitle, customQueue) => {
     let title = trackTitle.toLowerCase();
     
     // Smooth fallback library mapping
@@ -583,29 +742,60 @@ export function AudioProvider({ children }) {
     else if (title.includes("kavinsky") || title.includes("outrun")) title = "nightcall";
     else if (title.includes("home") || title.includes("odyssey")) title = "resonance";
 
-    const idx = playlist.findIndex(
+    const targetQueue = customQueue || playlist;
+
+    const idx = targetQueue.findIndex(
       (t) => t.title.toLowerCase() === title ||
              t.title.toLowerCase().includes(title) ||
              title.includes(t.title.toLowerCase())
     );
     if (idx !== -1) {
+      setCurrentQueue(targetQueue);
       setCurrentTrackIndex(idx);
       setIsPlaying(true);
+    } else if (customQueue) {
+      // Fallback search in global playlist if song is not found in customQueue
+      const globalIdx = playlist.findIndex(
+        (t) => t.title.toLowerCase() === title ||
+               t.title.toLowerCase().includes(title) ||
+               title.includes(t.title.toLowerCase())
+      );
+      if (globalIdx !== -1) {
+        setCurrentQueue(playlist);
+        setCurrentTrackIndex(globalIdx);
+        setIsPlaying(true);
+      }
     }
   };
 
   return (
     <AudioContext.Provider value={{
       currentTrack,
+      currentQueue,
       isPlaying,
       currentTime,
       duration,
       isShuffle,
       isRepeat,
       isZenMode,
+      equalizerBypass,
+      showVisualizer,
+      neonGlow,
+      backgroundAnim,
+      likedSongs,
+      customPlaylists,
+      toggleLikeSong,
+      createPlaylist,
+      addToPlaylist,
+      togglePlaylistItem,
+      deletePlaylist,
       setIsShuffle,
       setIsRepeat,
       setIsZenMode,
+      setEqualizerBypass,
+      setShowVisualizer,
+      setNeonGlow,
+      setBackgroundAnim,
       togglePlay,
       handleNext,
       handlePrev,

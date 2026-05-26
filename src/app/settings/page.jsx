@@ -1,24 +1,75 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { User, Volume2, Eye, Shield, Bell } from "lucide-react";
 import styles from "../page.module.css";
+import { useAudio } from "../../context/AudioContext";
 
 export default function SettingsPage() {
+  const { 
+    equalizerBypass, 
+    setEqualizerBypass, 
+    showVisualizer, 
+    setShowVisualizer,
+    neonGlow,
+    setNeonGlow,
+    backgroundAnim,
+    setBackgroundAnim
+  } = useAudio();
   const [activeSection, setActiveSection] = useState("audio");
+  const [saved, setSaved] = useState(false);
 
+  // Draft state — pending changes that are only committed on "Save Changes"
   const [settings, setSettings] = useState({
     audioQuality: "lossless",
-    equalizer: true,
-    visualizer: true,
-    neonGlow: true,
-    backgroundAnim: true,
+    equalizer: equalizerBypass,
+    visualizer: showVisualizer,
+    neonGlow: neonGlow,
+    backgroundAnim: backgroundAnim,
     pushNotifications: false,
     emailAlerts: true,
   });
 
+  // Keep draft in sync with context when context loads from localStorage
+  useEffect(() => {
+    setSettings((prev) => ({
+      ...prev,
+      equalizer: equalizerBypass,
+      visualizer: showVisualizer,
+      neonGlow: neonGlow,
+      backgroundAnim: backgroundAnim,
+    }));
+  }, [equalizerBypass, showVisualizer, neonGlow, backgroundAnim]);
+
   const handleToggle = (key) => {
     setSettings((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
+  const handleSave = () => {
+    // Commit drafts to global context
+    setEqualizerBypass(settings.equalizer);
+    setShowVisualizer(settings.visualizer);
+    setNeonGlow(settings.neonGlow);
+    setBackgroundAnim(settings.backgroundAnim);
+    // Persist to localStorage so they survive page refreshes
+    localStorage.setItem("equalizerBypass", JSON.stringify(settings.equalizer));
+    localStorage.setItem("showVisualizer", JSON.stringify(settings.visualizer));
+    localStorage.setItem("neonGlow", JSON.stringify(settings.neonGlow));
+    localStorage.setItem("backgroundAnim", JSON.stringify(settings.backgroundAnim));
+    // Brief "Saved!" feedback on the button
+    setSaved(true);
+    setTimeout(() => setSaved(false), 1800);
+  };
+
+  const handleCancel = () => {
+    // Revert draft back to currently-committed context values
+    setSettings((prev) => ({
+      ...prev,
+      equalizer: equalizerBypass,
+      visualizer: showVisualizer,
+      neonGlow: neonGlow,
+      backgroundAnim: backgroundAnim,
+    }));
   };
 
   const sections = [
@@ -272,7 +323,7 @@ export default function SettingsPage() {
                     padding: "3px 8px",
                     borderRadius: "6px",
                     textTransform: "uppercase",
-                    boxShadow: "0 0 10px rgba(0, 229, 255, 0.4)"
+                    boxShadow: neonGlow ? "0 0 10px rgba(0, 229, 255, 0.4)" : "none"
                   }}>PREMIUM</span>
                 </div>
                 <button className="btn glass-panel" style={{ marginLeft: "auto", padding: "10px 16px", borderRadius: "10px" }}>Change Account</button>
@@ -363,8 +414,25 @@ export default function SettingsPage() {
 
           {/* Action Save Bar */}
           <div style={{ marginTop: "auto", display: "flex", justifyContent: "flex-end", gap: "12px", borderTop: "1px solid var(--border-glass)", paddingTop: "20px" }}>
-            <button className="btn glass-panel" style={{ padding: "12px 24px", borderRadius: "12px" }}>Cancel</button>
-            <button className="btn btn-primary" style={{ padding: "12px 24px", borderRadius: "12px" }}>Save Changes</button>
+            <button
+              className="btn glass-panel"
+              style={{ padding: "12px 24px", borderRadius: "12px" }}
+              onClick={handleCancel}
+            >
+              Cancel
+            </button>
+            <button
+              className="btn btn-primary"
+              style={{
+                padding: "12px 24px",
+                borderRadius: "12px",
+                background: saved ? "rgba(0, 200, 120, 0.85)" : undefined,
+                transition: "background 0.3s"
+              }}
+              onClick={handleSave}
+            >
+              {saved ? "✓ Saved!" : "Save Changes"}
+            </button>
           </div>
         </div>
       </div>
