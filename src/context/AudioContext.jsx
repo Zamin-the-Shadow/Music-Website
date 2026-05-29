@@ -417,6 +417,48 @@ export const playlist = [
     album: "WWE Themes",
     cover: "/cover1.png",
     src: "/music/My Time is Now-John Cena.mpeg"
+  },
+  {
+    title: "Next Big Thing (V2)",
+    artist: "Brock Lesnar",
+    album: "WWE Themes",
+    cover: "/cover2.png",
+    src: "/music/Brock Lesnar 8th WWE Theme Song - Next Big Thing (V2) [ᵀᴱᴼ + ᴴᴰ] - TheElectrifyingOneHD.mp3"
+  },
+  {
+    title: "Voices",
+    artist: "Randy Orton",
+    album: "WWE Themes",
+    cover: "/cover1.png",
+    src: "/music/Randy Orton - Voices (Entrance Theme) [feat. Rev Theory] - WWEMusic.mp3"
+  },
+  {
+    title: "Electrifying",
+    artist: "The Rock",
+    album: "WWE Themes",
+    cover: "/cover2.png",
+    src: "/music/The Rock – Electrifying (Entrance Theme) - WWEMusic.mp3"
+  },
+  {
+    title: "Usos Entrance Concept",
+    artist: "The Usos",
+    album: "WWE Themes",
+    cover: "/cover1.png",
+    src: "/music/This NEW Usos Music Is INSANE  2026 Entrance Concept  🔥 - YaSMusic.mp3"
+  },
+  {
+    title: "Kingdom",
+    artist: "Cody Rhodes",
+    album: "WWE Themes",
+    cover: "/cover2.png",
+    src: "/music/WWE Cody Rhodes Kingdom Official Theme Song 2024 - HCK Wrestling.mp3"
+  },
+  {
+    title: "Rest In Peace",
+    artist: "The Undertaker",
+    album: "WWE Themes",
+    cover: "/cover1.png",
+    src: "/music/WWE The Undertaker Theme Song Rest In Peace - TheSmokinGun77.mp3"
   }
 ];
 
